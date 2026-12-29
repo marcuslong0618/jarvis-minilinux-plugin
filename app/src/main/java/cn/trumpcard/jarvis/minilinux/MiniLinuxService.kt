@@ -10,7 +10,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Exported AIDL service exposing sandboxed Alpine Mini-Linux execution to `com.jarvisai.app`.
+ * Exported AIDL service exposing sandboxed Alpine Mini-Linux execution, workspaces,
+ * file operations, and runtime health management to `com.jarvisai.app`.
  */
 class MiniLinuxService : Service() {
 
@@ -18,6 +19,7 @@ class MiniLinuxService : Service() {
     private lateinit var executor: ExecutorService
 
     private val binder = object : IJarvisMiniLinuxService.Stub() {
+        // === v0.1.0 frozen methods ===
         override fun getPluginInfo(): String {
             CallerVerifier.enforceCaller(this@MiniLinuxService)
             return runner.getPluginInfoJson()
@@ -73,6 +75,47 @@ class MiniLinuxService : Service() {
             CallerVerifier.enforceCaller(this@MiniLinuxService)
             if (requestId.isNullOrBlank()) return false
             return runner.cancelCommand(requestId)
+        }
+
+        // === v0.2.0 backward-compatible extensions ===
+        override fun manageWorkspaces(actionJson: String?): String {
+            CallerVerifier.enforceCaller(this@MiniLinuxService)
+            return runner.manageWorkspaces(actionJson.orEmpty())
+        }
+
+        override fun workspaceFileOp(opJson: String?): String {
+            CallerVerifier.enforceCaller(this@MiniLinuxService)
+            return runner.workspaceFileOp(opJson.orEmpty())
+        }
+
+        override fun execCommandV2(
+            requestId: String?,
+            optionsJson: String?,
+            callback: IMiniLinuxCallback?
+        ) {
+            CallerVerifier.enforceCaller(this@MiniLinuxService)
+            val idForError = requestId ?: ""
+            executor.submit {
+                if (requestId.isNullOrBlank() || optionsJson.isNullOrBlank()) {
+                    safeOnComplete(callback, idForError, -1, "requestId and optionsJson are required")
+                    return@submit
+                }
+                runner.execCommandV2(
+                    requestId = requestId,
+                    optionsJson = optionsJson,
+                    onLog = { stream, chunk ->
+                        safeOnLog(callback, requestId, stream, chunk)
+                    },
+                    onComplete = { exitCode, errorMessage ->
+                        safeOnComplete(callback, requestId, exitCode, errorMessage)
+                    }
+                )
+            }
+        }
+
+        override fun manageRuntimeHealth(actionJson: String?): String {
+            CallerVerifier.enforceCaller(this@MiniLinuxService)
+            return runner.manageRuntimeHealth(actionJson.orEmpty())
         }
     }
 

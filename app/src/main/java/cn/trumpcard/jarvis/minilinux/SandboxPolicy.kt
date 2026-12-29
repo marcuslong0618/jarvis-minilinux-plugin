@@ -14,6 +14,16 @@ object SandboxPolicy {
     const val MAX_OUTPUT_BYTES = 256 * 1024
     const val MAX_COMMAND_LENGTH = 65_536
     const val MAX_REQUEST_ID_LENGTH = 128
+    const val AIDL_VERSION = 2
+
+    val CAPABILITIES: List<String> = listOf(
+        "workspaces",
+        "file_ops",
+        "streaming_v2",
+        "process_group_cancel",
+        "health_lkg",
+        "git_env"
+    )
 
     val DEFAULT_PACKAGES: List<String> = listOf(
         "python3",
@@ -177,5 +187,26 @@ object SandboxPolicy {
             packages.add(pkg)
         }
         return packages
+    }
+
+    fun resolveContainerCwd(requestedCwd: String?): String {
+        val raw = requestedCwd?.trim().orEmpty()
+        if (raw.isEmpty() || raw == "." || raw == "/workspace") {
+            return "/workspace"
+        }
+        if (raw.contains('\u0000')) {
+            throw IllegalArgumentException("cwd contains null byte")
+        }
+        val normalized = raw.replace('\\', '/')
+        val relative = when {
+            normalized.startsWith("/workspace/") -> normalized.removePrefix("/workspace/")
+            normalized.startsWith("/") -> throw IllegalArgumentException("cwd must stay within /workspace: '$raw'")
+            else -> normalized
+        }
+        val segments = relative.split('/').filter { it.isNotEmpty() && it != "." }
+        if (segments.any { it == ".." }) {
+            throw IllegalArgumentException("Path traversal '..' is not allowed in cwd")
+        }
+        return if (segments.isEmpty()) "/workspace" else "/workspace/${segments.joinToString("/")}"
     }
 }

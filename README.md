@@ -1,10 +1,10 @@
 # Jarvis Mini-Linux Plugin (`cn.trumpcard.jarvis.minilinux`)
 
-独立开源的 Android Mini-Linux 插件工程（协议 **GPL-2.0**），内置 **PRoot + Alpine 3.21 (aarch64)** 运行时、AIDL 跨进程沙盒执行服务与纯黑白自测界面，专为真机与 FoxPhone 云手机（`arm64-v8a`）设计。
+独立开源的 Android Mini-Linux 插件工程（协议 **GPL-2.0**），内置 **PRoot + Alpine 3.21 (aarch64)** 运行时、AIDL v2 跨进程沙盒执行服务、多工作区与文件沙盒、进程组两阶段终止、LKG 运行时健康自愈与纯黑白自测界面，专为真机与 FoxPhone 云手机（`arm64-v8a`）设计。
 
 ---
 
-## 核心特性
+## 核心特性（v0.2.0）
 
 1. **Android 10+ W^X / noexec 合规**
    - `AndroidManifest.xml` 显式配置 `android:extractNativeLibs="true"`，Gradle 配置 `packaging { jniLibs { useLegacyPackaging = true } }`。
@@ -14,21 +14,27 @@
      - `libproot-loader.so`
    - 运行时仅通过 `context.applicationInfo.nativeLibraryDir` 调用，不在 `filesDir` 直接 `execve` 未签名二进制。
 
-2. **跨进程 AIDL 契约与调用方安全校验**
+2. **跨进程 AIDL v2 契约与调用方安全校验**
    - `IJarvisMiniLinuxService.aidl` / `IMiniLinuxCallback.aidl`（包名 `cn.trumpcard.jarvis.minilinux.aidl`）：
-     - `getPluginInfo()`：返回 JSON（`version`、`abi`、`nativeBinariesReady`、`rootfsReady`、`python3`、`node`、`git`）。
-     - `bootstrapRuntime(packagesJson, callback)`：解压 Alpine 3.21 rootfs，写入清华 TUNA 镜像源并安装 `python3`、`nodejs`、`npm`、`git`、`curl`、`bash`。
-     - `execCommand(requestId, command, workspaceDir, timeoutMs, envJson, callback)`：在 PRoot 沙盒中执行命令并流式回调日志。
-     - `cancelCommand(requestId)`：按进程组与进程树终止运行中的命令。
-   - `MiniLinuxService` 在 `onBind` 与每个 AIDL 方法入口校验 `Binder.getCallingUid()` 对应包名必须为 `com.jarvisai.app`（并在 `CallerVerifier.ALLOWED_SIGNING_CERT_SHA256` 预留了签名 SHA-256 白名单常量）。
+     - **v0.1.0 冻结方法**：
+       - `getPluginInfo()`：返回 JSON（包含 v0.1.0 全部字段及 v0.2.0 扩展 `aidlVersion`、`capabilities`、`activeWorkspaceId`、`health`）。
+       - `bootstrapRuntime(packagesJson, callback)`：解压 Alpine 3.21 rootfs，配置 DNS 与 HTTP 多源镜像并安装 `python3`、`nodejs`、`npm`、`git`、`curl`、`bash`。
+       - `execCommand(requestId, command, workspaceDir, timeoutMs, envJson, callback)`：在 PRoot 沙盒中执行命令并流式回调日志。
+       - `cancelCommand(requestId)`：按进程组与进程树两阶段终止运行中的命令。
+     - **v0.2.0 向后兼容扩展**：
+       - `manageWorkspaces(actionJson)`：支持 `list` / `create` / `switch` / `rename` / `delete` 多工作区管理（自动维护 `default` 工作区，元数据存于 `filesDir/workspaces_meta.json`）。
+       - `workspaceFileOp(opJson)`：支持 `list` / `read` / `write` / `mkdir` / `delete` / `rename` / `search` 工作区沙盒文件操作（严格阻止 `..`、绝对路径、空字节与规范路径越狱）。
+       - `execCommandV2(requestId, optionsJson, callback)`：支持按 `workspaceId`、`cwd`、`timeoutMs`、`envJson` 执行，实时流式输出，完成前通过 `onLog(requestId, "meta", ...)` 上报耗时/超时/取消元数据，且永不记录 `envJson` 凭据。
+       - `manageRuntimeHealth(actionJson)`：支持 `status` / `recover_retry` / `recover_rebuild` / `evaluate_stability` 运行时健康检查与 Safe Mode 恢复（`lkg.json` 独立存于 `filesDir/lkg.json`，重建 `rootfs` 不影响 `workspaces/`）。
+   - `MiniLinuxService` 在 `onBind` 与每个 AIDL 方法入口强制校验 `CallerVerifier.enforceCaller(...)`。
 
-3. **沙盒隔离与资源上限**
-   - `PROOT_TMP_DIR` 指向 `cacheDir/proot-tmp`。
-   - 仅绑定受控 `filesDir/workspaces/<subpath>` 到容器 `/workspace`，严格禁止绑定 `/sdcard`、`/storage`、`/mnt` 等宿主机目录及 `..` 路径穿越。
+3. **两阶段进程组终止与资源上限**
+   - `ProcessGroupTerminator` 采用 `SIGTERM (15)` -> 宽限等待（默认 `1500ms`）-> 再次扫描存活子孙进程并升级 `SIGKILL (9)` 的两阶段终止机制。
+   - `PROOT_TMP_DIR` 指向 `cacheDir/proot-tmp`；严格禁止绑定 `/sdcard`、`/storage`、`/mnt` 等宿主机目录。
    - 默认超时 `60s`，上限 `300s`；单次命令组合输出截断上限 `256 KB`（UTF-8 安全截断）。
 
 4. **极简纯黑白自测 UI（`#000000` / `#FFFFFF`）**
-   - 安装 APK 后可直接在真机或云手机打开，查看 ABI、原生库和 rootfs 状态，点击按钮完成初始化并运行 `python3 -V && node -v && git --version` 自测。
+   - 安装 APK 后可直接在真机或云手机打开，查看版本、AIDL v2、ABI、原生库、rootfs、工作区摘要与健康状态（含 Safe Mode 提示），并一键初始化与自测。
 
 ---
 
@@ -45,20 +51,28 @@ jarvis-minilinux-plugin/
 │       │   ├── aidl/cn/trumpcard/jarvis/minilinux/aidl/
 │       │   │   ├── IJarvisMiniLinuxService.aidl
 │       │   │   └── IMiniLinuxCallback.aidl
-│       │   ├── assets/                 # CI 自动下载 alpine-minirootfs-aarch64.tar.gz
+│       │   ├── assets/                 # CI 自动下载 alpine-minirootfs-aarch64.tgz.bin
 │       │   ├── jniLibs/arm64-v8a/      # CI 自动提取并修补 libproot.so / libtalloc.so / libproot-loader.so
 │       │   ├── java/cn/trumpcard/jarvis/minilinux/
 │       │   │   ├── CallerVerifier.kt
 │       │   │   ├── MainActivity.kt
 │       │   │   ├── MiniLinuxService.kt
 │       │   │   ├── OutputLimiter.kt
+│       │   │   ├── ProcessGroupTerminator.kt
 │       │   │   ├── ProotRunner.kt
-│       │   │   └── SandboxPolicy.kt
+│       │   │   ├── RuntimeHealthManager.kt
+│       │   │   ├── SandboxPolicy.kt
+│       │   │   ├── WorkspaceFileService.kt
+│       │   │   └── WorkspaceManager.kt
 │       │   └── res/
 │       └── test/java/cn/trumpcard/jarvis/minilinux/
 │           ├── CallerVerifierTest.kt
 │           ├── OutputLimiterTest.kt
-│           └── SandboxPolicyTest.kt
+│           ├── ProcessGroupTerminatorTest.kt
+│           ├── RuntimeHealthManagerTest.kt
+│           ├── SandboxPolicyTest.kt
+│           ├── WorkspaceFileServiceTest.kt
+│           └── WorkspaceManagerTest.kt
 ├── build.gradle.kts
 ├── gradle/wrapper/
 ├── LICENSE                             # GNU GPL v2.0
@@ -75,13 +89,6 @@ jarvis-minilinux-plugin/
 2. 从 Termux 官方源下载 `proot` 与 `libtalloc` 的 `aarch64` `.deb` 包，校验 SHA-256 后提取并使用 `patchelf` 修补为独立的 `libproot.so`、`libtalloc.so`、`libproot-loader.so`；
 3. 使用 JDK 17 运行 `./gradlew testDebugUnitTest assembleRelease`；
 4. 产出 `jarvis-minilinux-plugin-arm64-v8a.apk` 与 `SHA256SUMS.txt`。
-
-关联远程仓库并推送：
-
-```bash
-git remote add origin https://github.com/marcuslong0618/jarvis-minilinux-plugin.git
-git push -u origin main
-```
 
 ---
 

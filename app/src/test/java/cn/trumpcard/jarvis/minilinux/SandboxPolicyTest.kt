@@ -95,6 +95,22 @@ class SandboxPolicyTest {
         }
     }
 
+    @Test
+    fun `resolveContainerCwd normalizes safe subpaths and blocks traversal or host paths`() {
+        assertEquals("/workspace", SandboxPolicy.resolveContainerCwd(null))
+        assertEquals("/workspace", SandboxPolicy.resolveContainerCwd(""))
+        assertEquals("/workspace", SandboxPolicy.resolveContainerCwd("/workspace"))
+        assertEquals("/workspace/src/app", SandboxPolicy.resolveContainerCwd("src/app"))
+        assertEquals("/workspace/src/app", SandboxPolicy.resolveContainerCwd("/workspace/src/app"))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            SandboxPolicy.resolveContainerCwd("../etc")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SandboxPolicy.resolveContainerCwd("/etc")
+        }
+    }
+
     private fun <T : Throwable> assertThrows(expected: Class<T>, block: () -> Unit) {
         try {
             block()

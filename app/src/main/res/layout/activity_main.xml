@@ -22,7 +22,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:fontFamily="monospace"
-        android:text="PRoot + Alpine 3.21 | GPLv2"
+        android:text="PRoot + Alpine 3.21 | AIDL v2 | GPLv2"
         android:textColor="#FFFFFF"
         android:textSize="12sp" />
 
@@ -60,6 +60,26 @@
             android:layout_marginTop="4dp"
             android:fontFamily="monospace"
             android:text="ROOTFS: -"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvStatusWorkspace"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:text="WORKSPACE: -"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvStatusHealth"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:text="HEALTH: -"
             android:textColor="#FFFFFF"
             android:textSize="12sp" />
 
