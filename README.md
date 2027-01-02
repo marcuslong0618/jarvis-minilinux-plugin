@@ -92,6 +92,12 @@ jarvis-minilinux-plugin/
 
 ---
 
+## 社区移植
+
+- **HarmonyOS 版 Linux 沙盒**：[kaikii98/jarvis-harmony-sandbox](https://github.com/kaikii98/jarvis-harmony-sandbox) — 鸿蒙（HarmonyOS NEXT）上用 busybox 共享库 dlopen 进程内执行实现 `linux_exec` / `linux_file_ops`，已在 HUAWEI Pura 70 Pro（HarmonyOS 6.0.1）真机验证（echo/ls/cat/sh 四命令、本地工作台、红绿 Diff 等）。busybox 部分遵循 GPL-2.0，上游出处见该仓库 README。登记见 #1。
+
+---
+
 ## 开源协议
 
 本项目基于 **GNU General Public License v2.0 (GPL-2.0)** 开源，详见 [LICENSE](LICENSE)。
